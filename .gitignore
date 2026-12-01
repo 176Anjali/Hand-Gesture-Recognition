@@ -1,7 +1,9 @@
 venv/
+.venv/
 __pycache__/
 *.pyc
 .env
 .vscode/
 dataset/
 model/
+.streamlit/secrets.toml
