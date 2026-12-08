@@ -7,6 +7,7 @@ from src.data_manager import (
     DATA_COLUMNS,
     FEATURE_COLUMNS,
     class_distribution,
+    delete_dataset_label,
     delete_dataset_rows,
     load_dataset,
 )
@@ -23,6 +24,10 @@ try:
 except (OSError, ValueError) as error:
     st.error(f"Could not load dataset: {error}")
     st.stop()
+
+deletion_notice = st.session_state.pop("dataset_deletion_notice", None)
+if deletion_notice:
+    st.success(deletion_notice)
 
 metric_row([
     ("Samples", f"{len(dataset):,}", None),
@@ -84,7 +89,10 @@ with st.expander("Landmark feature map"):
 
 st.subheader("Delete selected samples")
 st.warning("Deletion is permanent for the active CSV. Download a backup first if needed.")
-confirm_delete = st.checkbox("I understand these rows will be removed from the dataset.")
+confirm_delete = st.checkbox(
+    "I understand these rows will be removed from the dataset.",
+    key=f"confirm_dataset_deletion_{len(dataset)}",
+)
 editor_data = filtered.reset_index().rename(columns={"index": "row_id"})
 editor_data["delete"] = False
 edited = st.data_editor(
@@ -97,18 +105,38 @@ edited = st.data_editor(
         "row_id": st.column_config.NumberColumn("Row", format="%d"),
         "delete": st.column_config.CheckboxColumn("Delete", help="Select rows for removal"),
     },
-    key="dataset_delete_editor",
+    key=f"dataset_delete_editor_{len(dataset)}",
 )
-selected_rows = edited.loc[edited["delete"], "row_id"].astype(int).tolist()
+select_all_label = False
+if selected_gesture != "All gestures":
+    select_all_label = st.checkbox(
+        f"Select all samples labeled exactly `{selected_gesture}`",
+        key=f"select_all_label_{selected_gesture}_{len(dataset)}",
+    )
+    matching_label_rows = dataset.index[dataset["label"].eq(selected_gesture)].tolist()
+    selected_rows = matching_label_rows if select_all_label else (
+        edited.loc[edited["delete"], "row_id"].astype(int).tolist()
+    )
+else:
+    selected_rows = edited.loc[edited["delete"], "row_id"].astype(int).tolist()
+
+st.caption(f"{len(selected_rows):,} sample(s) selected for deletion.")
 if st.button(
     f"Delete {len(selected_rows)} selected sample(s)",
     disabled=not selected_rows or not confirm_delete,
     type="primary",
+    key="delete_selected_dataset_samples",
 ):
     try:
-        dataset = delete_dataset_rows(dataset, selected_rows)
+        if select_all_label:
+            _, deleted_count = delete_dataset_label(dataset, selected_gesture)
+        else:
+            delete_dataset_rows(dataset, selected_rows)
+            deleted_count = len(selected_rows)
     except (OSError, ValueError) as error:
         st.error(f"Rows were not deleted: {error}")
     else:
-        st.success(f"Removed {len(selected_rows)} sample(s).")
+        st.session_state["dataset_deletion_notice"] = (
+            f"Deleted {deleted_count:,} sample(s)."
+        )
         st.rerun()

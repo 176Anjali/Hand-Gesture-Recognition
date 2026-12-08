@@ -14,6 +14,7 @@ from src.data_manager import (
     DATA_COLUMNS,
     FEATURE_COLUMNS,
     add_samples,
+    delete_dataset_label,
     load_dataset,
     merge_datasets,
     delete_dataset_rows,
@@ -86,6 +87,28 @@ class DatasetTests(unittest.TestCase):
 
         self.assertEqual(len(updated), len(data) - 1)
         self.assertEqual(len(loaded), len(data) - 1)
+
+    def test_exact_label_deletion_preserves_other_classes_and_saves(self):
+        data = make_dataset(rows_per_class=2, sessions=1)
+        data.loc[data["label"] == "Fist", "label"] = "Crossed_Fingers"
+        data.loc[data["label"] == "Peace", "label"] = "Crossed_Fingers_Extra"
+        data.index = range(100, 100 + len(data))
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "gestures.csv"
+            save_dataset(data, path)
+            updated, deleted_count = delete_dataset_label(
+                data, "Crossed_Fingers", path
+            )
+            loaded = load_dataset(path)
+
+        self.assertEqual(deleted_count, 2)
+        self.assertNotIn("Crossed_Fingers", set(updated["label"]))
+        self.assertEqual(
+            set(updated["label"]),
+            {"Open_Palm", "Crossed_Fingers_Extra"},
+        )
+        pd.testing.assert_frame_equal(updated, loaded, check_dtype=False)
 
     def test_collection_adds_new_labels_without_dropping_existing_samples(self):
         existing = make_dataset(rows_per_class=1, sessions=1)

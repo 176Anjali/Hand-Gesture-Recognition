@@ -195,3 +195,15 @@ def delete_dataset_rows(
     updated = frame.drop(index=list(selected)).reset_index(drop=True)
     save_dataset(updated, path)
     return updated
+
+
+def delete_dataset_label(
+    frame: pd.DataFrame, label: str, path: Path | str = DATASET_PATH
+) -> tuple[pd.DataFrame, int]:
+    """Delete rows whose stored label exactly matches ``label``."""
+    if LABEL_COLUMN not in frame.columns:
+        raise ValueError(f"Dataset is missing the {LABEL_COLUMN!r} column.")
+    selected = np.flatnonzero(frame[LABEL_COLUMN].eq(label).to_numpy()).tolist()
+    if not selected:
+        return frame.copy().reset_index(drop=True), 0
+    return delete_dataset_rows(frame.reset_index(drop=True), selected, path), len(selected)
